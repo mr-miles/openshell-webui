@@ -10,18 +10,33 @@ import { StatusBadge } from '@/components/common/status-badge'
 import { TruncatedText } from '@/components/common/truncated-text'
 import { middleTruncate } from '@/lib/format'
 import { sandboxHref } from '@/lib/sandbox'
-import { useSourceWords, workspaceOf } from './workloads'
+import {
+  formatBytePair,
+  formatPercent,
+  memoryShare,
+  sourceWords,
+  useSourceWords,
+  workspaceOf,
+} from './workloads'
 
 const col = columnsFor<Workload>()
 
-const columns = (nameHeader: string, withDisk: boolean, withPids: boolean) => [
+type Words = ReturnType<typeof sourceWords>
+
+const figure = (text: string) => (
+  <span className="tabular-nums">{text || <span className="text-muted-foreground">—</span>}</span>
+)
+
+const hinted = (label: string, hint: string) => () => <span title={hint}>{label}</span>
+
+const columns = (words: Words, rows: Workload[]) => [
   col.accessor('name', {
-    header: nameHeader,
+    header: words.column,
     cell: ({ row }) => (
       <TruncatedText
         value={row.original.name}
         display={middleTruncate(row.original.name, 28)}
-        what={`${nameHeader.toLowerCase()} name`}
+        what={`${words.column.toLowerCase()} name`}
       />
     ),
   }),
@@ -58,30 +73,55 @@ const columns = (nameHeader: string, withDisk: boolean, withPids: boolean) => [
       </StatusBadge>
     ),
   }),
-  col.accessor((w) => parseFloat(w.cpu ?? '') || 0, {
+  col.accessor((w) => w.cpuPercent ?? -1, {
     id: 'cpu',
-    header: 'CPU',
-    cell: ({ row }) => <span className="tabular-nums">{row.original.cpu || '—'}</span>,
+    header: hinted('CPU', 'Percent of one host core'),
+    cell: ({ row }) => figure(formatPercent(row.original.cpuPercent)),
   }),
-  col.accessor((w) => parseFloat(w.memPerc ?? '') || 0, {
+  col.accessor(memoryShare, {
     id: 'mem',
     header: 'Memory',
-    cell: ({ row }) => <span className="tabular-nums">{row.original.mem || '—'}</span>,
+    cell: ({ row }) => (
+      <span title={formatPercent(memoryShare(row.original) * 100)}>
+        {figure(formatBytePair(row.original.memoryBytes, row.original.memoryLimitBytes))}
+      </span>
+    ),
     meta: { className: 'hidden @xl/table:table-cell' },
   }),
-  col.accessor('netIO', { header: 'Net I/O', meta: { className: 'hidden @3xl/table:table-cell' } }),
-  ...(withDisk
+  col.accessor((w) => (w.netRxBytes ?? 0) + (w.netTxBytes ?? 0), {
+    id: 'net',
+    header: hinted(words.network, words.networkHint),
+    cell: ({ row }) => figure(formatBytePair(row.original.netRxBytes, row.original.netTxBytes)),
+    meta: { className: 'hidden @3xl/table:table-cell' },
+  }),
+  ...(rows.some((w) => w.blockReadBytes !== undefined)
     ? [
-        col.accessor('disk', {
-          header: 'Disk',
+        col.accessor((w) => (w.blockReadBytes ?? 0) + (w.blockWriteBytes ?? 0), {
+          id: 'block',
+          header: hinted('Block I/O', 'Bytes read / written on host block devices'),
+          cell: ({ row }) =>
+            figure(formatBytePair(row.original.blockReadBytes, row.original.blockWriteBytes)),
           meta: { className: 'hidden @3xl/table:table-cell' },
         }),
       ]
     : []),
-  ...(withPids
+  ...(rows.some((w) => w.diskAllocatedBytes !== undefined)
     ? [
-        col.accessor('pids', {
+        col.accessor((w) => w.diskAllocatedBytes ?? -1, {
+          id: 'disk',
+          header: hinted(words.disk, words.diskHint),
+          cell: ({ row }) =>
+            figure(formatBytePair(row.original.diskAllocatedBytes, row.original.diskSizeBytes)),
+          meta: { className: 'hidden @3xl/table:table-cell' },
+        }),
+      ]
+    : []),
+  ...(rows.some((w) => w.pids !== undefined)
+    ? [
+        col.accessor((w) => w.pids ?? -1, {
+          id: 'pids',
           header: 'PIDs',
+          cell: ({ row }) => figure(row.original.pids?.toString() ?? ''),
           meta: { className: 'hidden @3xl/table:table-cell' },
         }),
       ]
@@ -100,11 +140,7 @@ export function WorkloadsTable({ filter = {} }: { filter?: WorkloadFilter }) {
       {({ workloads }) => (
         <DataTable
           data={workloads}
-          columns={columns(
-            words.column,
-            workloads.some((w) => w.disk),
-            workloads.some((w) => w.pids),
-          )}
+          columns={columns(words, workloads)}
           getRowId={(w) => w.id}
           empty={words.empty}
           initialSorting={[{ id: 'sandbox', desc: false }]}

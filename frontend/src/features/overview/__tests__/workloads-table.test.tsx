@@ -16,15 +16,21 @@ const vm: Workload = {
   sandbox: 'demo',
   workspace: 'team',
   role: 'vm',
-  cpu: '12.5%',
-  mem: '512MiB / 2GiB',
-  memPerc: '25.0%',
-  netIO: '5MB / 1.2kB',
-  disk: '1GiB / 4GiB',
+  cpuPercent: 12.5,
+  memoryBytes: 512 * 1024 * 1024,
+  memoryLimitBytes: 2 * 1024 * 1024 * 1024,
+  netRxBytes: 5_000_000,
+  netTxBytes: 1_200,
+  blockReadBytes: 10,
+  blockWriteBytes: 20,
+  diskAllocatedBytes: 1024 * 1024 * 1024,
+  diskSizeBytes: 4 * 1024 * 1024 * 1024,
 }
 
+const header = (name: RegExp) => screen.queryByRole('columnheader', { name })
+
 describe('WorkloadsTable', () => {
-  it('asks the backend for one sandbox and names VMs for a driver stream', async () => {
+  it('asks the backend for one sandbox and shows a VM with its figures', async () => {
     let asked = ''
     server.use(
       http.get('/api/local/workloads', ({ request }) => {
@@ -36,25 +42,37 @@ describe('WorkloadsTable', () => {
 
     expect(await screen.findByText('12.5%')).toBeInTheDocument()
     expect(asked).toBe('?workspace=team&sandbox=demo')
-    expect(screen.getByRole('columnheader', { name: /VM/ })).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: /Disk/ })).toBeInTheDocument()
-    expect(screen.queryByRole('columnheader', { name: /PIDs/ })).not.toBeInTheDocument()
+    expect(header(/VM/)).toBeInTheDocument()
+    expect(header(/vsock I\/O/)).toBeInTheDocument()
+    expect(header(/Block I\/O/)).toBeInTheDocument()
+    expect(header(/Disk \(host\)/)).toBeInTheDocument()
+    expect(header(/PIDs/)).not.toBeInTheDocument()
+    expect(screen.getByText('512 MB / 2.0 GB')).toBeInTheDocument()
+    expect(screen.getByText('1.0 GB / 4.0 GB')).toBeInTheDocument()
   })
 
   it('keeps the Docker columns for containers', async () => {
+    const container: Workload = {
+      ...vm,
+      role: 'workload',
+      diskAllocatedBytes: undefined,
+      diskSizeBytes: undefined,
+      blockReadBytes: undefined,
+      blockWriteBytes: undefined,
+      pids: 7,
+    }
     server.use(
       http.get('/api/local/workloads', () =>
-        HttpResponse.json({
-          source: 'docker',
-          workloads: [{ ...vm, disk: undefined, role: 'workload', pids: '7' }],
-        }),
+        HttpResponse.json({ source: 'docker', workloads: [container] }),
       ),
     )
     renderApp(<WorkloadsTable />)
 
     expect(await screen.findByRole('columnheader', { name: /Container/ })).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: /PIDs/ })).toBeInTheDocument()
-    expect(screen.queryByRole('columnheader', { name: /Disk/ })).not.toBeInTheDocument()
+    expect(header(/Net I\/O/)).toBeInTheDocument()
+    expect(header(/PIDs/)).toBeInTheDocument()
+    expect(header(/Disk/)).not.toBeInTheDocument()
+    expect(screen.getByText('7')).toBeInTheDocument()
   })
 
   it('titles a failure by the configured source', async () => {

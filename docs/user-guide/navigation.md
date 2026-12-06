@@ -123,7 +123,7 @@ The **Overview** page summarizes the selected gateway and workspace.
 | Stat cards | **Sandboxes** (and how many are ready), **Providers**, **Profiles**, **Services**, **Workspaces**, **Containers** (or **VMs**, with a compute driver's metrics stream) |
 | **Recent sandboxes** | The six newest sandboxes with phase, image and age. **View all** opens **Sandboxes** |
 | **Gateways** | Every registered gateway: health, endpoint, auth, location, sandbox count and your roles. Click a row to switch to it |
-| **Local containers** | OpenShell containers on this machine's Docker engine, with CPU, memory, network I/O and PIDs. Only for a local gateway. With a compute driver's metrics stream, **Local VMs** instead: one row per sandbox VM, with CPU, memory, network I/O and disk |
+| **Local containers** | OpenShell containers on this machine's Docker engine, with CPU, memory, network I/O and PIDs. Only for a local gateway. With a compute driver's metrics stream, **Local VMs** instead: one row per sandbox VM, with CPU, memory, vsock I/O, block I/O and host disk use |
 
 > [!NOTE]
 > Container stats need the `docker` CLI on the machine that runs the WebUI. The Docker image

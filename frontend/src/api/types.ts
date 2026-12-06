@@ -46,13 +46,19 @@ export interface Workload {
   /** Workspace of the sandbox (label openshell.ai/sandbox-namespace); empty on older backends. */
   workspace?: string
   role: string
-  cpu?: string
-  mem?: string
-  memPerc?: string
-  netIO?: string
-  pids?: string
-  /** Disk used and its size, when the source knows them (VMs). */
-  disk?: string
+  /** Percent of one host core. */
+  cpuPercent?: number
+  memoryBytes?: number
+  memoryLimitBytes?: number
+  /** Received and sent: a container's network, or a VM's vsock traffic with the host. */
+  netRxBytes?: number
+  netTxBytes?: number
+  blockReadBytes?: number
+  blockWriteBytes?: number
+  pids?: number
+  /** Host space allocated to the disk (VMs), not how full the guest's disk is. */
+  diskAllocatedBytes?: number
+  diskSizeBytes?: number
 }
 
 /** The local gateway's workloads, from the configured metrics source. */

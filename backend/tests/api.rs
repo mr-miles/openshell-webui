@@ -521,7 +521,7 @@ fn workload(workspace: &str, sandbox: &str) -> Workload {
         workspace: workspace.into(),
         state: "running".into(),
         role: "vm".into(),
-        cpu: "1.5%".into(),
+        cpu_percent: Some(1.5),
         ..Workload::default()
     }
 }
@@ -535,7 +535,7 @@ async fn workloads_come_from_the_source_filtered_for_the_caller() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["source"], "http");
     assert_eq!(body["workloads"].as_array().unwrap().len(), 3);
-    assert_eq!(body["workloads"][0]["cpu"], "1.5%");
+    assert_eq!(body["workloads"][0]["cpuPercent"], 1.5);
 
     let (_, body) = send(&h.app, get("/api/local/workloads?workspace=team&sandbox=a")).await;
     let ids: Vec<_> = body["workloads"].as_array().unwrap().iter().map(|w| w["id"].clone()).collect();

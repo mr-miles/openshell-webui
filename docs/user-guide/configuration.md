@@ -126,8 +126,17 @@ openshell-webui --metrics-source http \
 ```
 
 The WebUI keeps one connection to the stream however many pages are open, and reopens it when
-it drops. The tables then show one row per sandbox VM, with CPU, memory, network I/O and disk.
-If no reading has arrived for 20 seconds, they show why instead of old figures.
+it drops. If no reading has arrived for 20 seconds, the tables show why instead of old figures.
+
+The tables then show one row per sandbox VM. Hover a column header for its meaning:
+
+| Column | For a VM |
+|---|---|
+| **CPU** | Percent of one host core |
+| **Memory** | Memory the VM uses / its configured memory |
+| **vsock I/O** | Bytes received / sent over vsock: all of the VM's traffic with the host, the workload's connections and OpenShell's own. A VM has no other network device |
+| **Block I/O** | Bytes read / written on host block devices (when the driver gives each VM a cgroup) |
+| **Disk (host)** | Host space allocated to the VM's disk / the disk's size. Space the guest frees stays allocated, so this is not how full the guest's disk is |
 
 ## Behind a reverse proxy
 

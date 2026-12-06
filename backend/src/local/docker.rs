@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 use super::{
     command,
-    metrics::{MetricsSource, SourceKind, Workload},
+    metrics::{MetricsSource, SourceKind, Workload, parse_percent, parse_size_pair},
 };
 
 const MANAGED_FILTER: &str = "label=openshell.ai/managed-by=openshell";
@@ -32,9 +32,10 @@ struct StatsLine {
     #[serde(rename = "CPUPerc")]
     cpu_perc: String,
     mem_usage: String,
-    mem_perc: String,
     #[serde(rename = "NetIO")]
     net_io: String,
+    #[serde(rename = "BlockIO", default)]
+    block_io: String,
     #[serde(rename = "PIDs")]
     pids: String,
 }
@@ -130,11 +131,11 @@ fn apply_stats(list: &mut [Workload], out: &str) {
         if let Some(s) =
             stats.iter().find(|(id, _)| c.id.starts_with(id.as_str()) || id.starts_with(&c.id)).map(|(_, s)| s)
         {
-            c.cpu.clone_from(&s.cpu_perc);
-            c.mem.clone_from(&s.mem_usage);
-            c.mem_perc.clone_from(&s.mem_perc);
-            c.net_io.clone_from(&s.net_io);
-            c.pids.clone_from(&s.pids);
+            c.cpu_percent = parse_percent(&s.cpu_perc);
+            (c.memory_bytes, c.memory_limit_bytes) = parse_size_pair(&s.mem_usage);
+            (c.net_rx_bytes, c.net_tx_bytes) = parse_size_pair(&s.net_io);
+            (c.block_read_bytes, c.block_write_bytes) = parse_size_pair(&s.block_io);
+            c.pids = s.pids.trim().parse().ok();
         }
     }
 }
@@ -169,13 +170,16 @@ garbage"#;
 
         apply_stats(
             &mut list,
-            r#"{"ID":"abc123","CPUPerc":"1.5%","MemUsage":"10MiB / 1GiB","MemPerc":"1%","NetIO":"1kB / 2kB","PIDs":"7"}"#,
+            r#"{"ID":"abc123","CPUPerc":"1.5%","MemUsage":"10MiB / 1GiB","MemPerc":"1%","NetIO":"1kB / 2kB","BlockIO":"3MB / 0B","PIDs":"7"}"#,
         );
-        assert_eq!(list[0].cpu, "1.5%");
-        assert_eq!(list[0].pids, "7");
-        assert!(list[1].cpu.is_empty());
+        assert_eq!(list[0].cpu_percent, Some(1.5));
+        assert_eq!((list[0].memory_bytes, list[0].memory_limit_bytes), (Some(10 << 20), Some(1 << 30)));
+        assert_eq!((list[0].net_rx_bytes, list[0].net_tx_bytes), (Some(1_000), Some(2_000)));
+        assert_eq!((list[0].block_read_bytes, list[0].block_write_bytes), (Some(3_000_000), Some(0)));
+        assert_eq!(list[0].pids, Some(7));
+        assert_eq!(list[1].cpu_percent, None);
         let json = serde_json::to_value(&list[0]).unwrap();
-        assert_eq!(json["memPerc"], "1%");
-        assert!(serde_json::to_value(&list[1]).unwrap().get("cpu").is_none());
+        assert_eq!(json["memoryLimitBytes"], 1 << 30);
+        assert!(serde_json::to_value(&list[1]).unwrap().get("cpuPercent").is_none());
     }
 }

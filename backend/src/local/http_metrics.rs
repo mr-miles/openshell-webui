@@ -17,7 +17,7 @@ use futures::future::BoxFuture;
 use serde::Deserialize;
 use url::Url;
 
-use super::metrics::{MetricsSource, SourceKind, Workload, binary_bytes, decimal_bytes};
+use super::metrics::{MetricsSource, SourceKind, Workload};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 /// The driver sends a reading every few seconds and keep-alives in between;
@@ -49,10 +49,12 @@ pub struct SandboxMetrics {
     pub cpu_percent: Option<f64>,
     pub memory_bytes: Option<u64>,
     pub memory_limit_bytes: Option<u64>,
-    pub disk_used_bytes: Option<u64>,
+    pub disk_allocated_bytes: Option<u64>,
     pub disk_size_bytes: Option<u64>,
-    pub network_rx_bytes: Option<u64>,
-    pub network_tx_bytes: Option<u64>,
+    pub block_read_bytes: Option<u64>,
+    pub block_write_bytes: Option<u64>,
+    pub vsock_rx_bytes: Option<u64>,
+    pub vsock_tx_bytes: Option<u64>,
     pub uptime_secs: Option<u64>,
 }
 
@@ -211,23 +213,9 @@ impl EventParser {
     }
 }
 
-/// A driver's sandbox as a row: the sandbox's VM, with figures formatted the
-/// way `docker stats` shows a container's.
+/// A driver's sandbox as a row: the sandbox's VM. Its vsock bytes are its
+/// network figures: the guest has no other way out.
 pub fn workload(s: &SandboxMetrics) -> Workload {
-    let both = |used: Option<u64>, total: Option<u64>| match (used, total) {
-        (Some(used), Some(total)) => format!("{} / {}", binary_bytes(used), binary_bytes(total)),
-        (Some(used), None) => binary_bytes(used),
-        _ => String::new(),
-    };
-    #[allow(clippy::cast_precision_loss)] // display only
-    let mem_perc = match (s.memory_bytes, s.memory_limit_bytes) {
-        (Some(used), Some(limit)) if limit > 0 => format!("{:.1}%", used as f64 / limit as f64 * 100.0),
-        _ => String::new(),
-    };
-    let net_io = match (s.network_rx_bytes, s.network_tx_bytes) {
-        (Some(rx), Some(tx)) => format!("{} / {}", decimal_bytes(rx), decimal_bytes(tx)),
-        _ => String::new(),
-    };
     let status = match s.uptime_secs {
         Some(secs) if s.state == "running" => format!("Up {}", uptime(secs)),
         _ => s.state.clone(),
@@ -241,12 +229,16 @@ pub fn workload(s: &SandboxMetrics) -> Workload {
         sandbox: s.name.clone(),
         workspace: s.workspace.clone(),
         role: "vm".to_owned(),
-        cpu: s.cpu_percent.map(|cpu| format!("{cpu:.1}%")).unwrap_or_default(),
-        mem: both(s.memory_bytes, s.memory_limit_bytes),
-        mem_perc,
-        net_io,
-        pids: String::new(),
-        disk: both(s.disk_used_bytes, s.disk_size_bytes),
+        cpu_percent: s.cpu_percent,
+        memory_bytes: s.memory_bytes,
+        memory_limit_bytes: s.memory_limit_bytes,
+        net_rx_bytes: s.vsock_rx_bytes,
+        net_tx_bytes: s.vsock_tx_bytes,
+        block_read_bytes: s.block_read_bytes,
+        block_write_bytes: s.block_write_bytes,
+        pids: None,
+        disk_allocated_bytes: s.disk_allocated_bytes,
+        disk_size_bytes: s.disk_size_bytes,
     }
 }
 
@@ -288,25 +280,27 @@ mod tests {
             cpu_percent: Some(12.5),
             memory_bytes: Some(512 * 1024 * 1024),
             memory_limit_bytes: Some(2 * 1024 * 1024 * 1024),
-            disk_used_bytes: Some(1024 * 1024 * 1024),
+            disk_allocated_bytes: Some(1024 * 1024 * 1024),
             disk_size_bytes: Some(4 * 1024 * 1024 * 1024),
-            network_rx_bytes: Some(5_000_000),
-            network_tx_bytes: Some(1_200),
+            block_read_bytes: Some(10),
+            block_write_bytes: Some(20),
+            vsock_rx_bytes: Some(5_000_000),
+            vsock_tx_bytes: Some(1_200),
             uptime_secs: Some(7_200),
         }
     }
 
     #[test]
-    fn a_running_sandbox_reads_like_a_docker_stats_row() {
+    fn a_running_sandbox_becomes_a_vm_row_with_its_figures() {
         let w = workload(&running());
         assert_eq!((w.id.as_str(), w.sandbox.as_str(), w.workspace.as_str()), ("sb-1", "demo", "team"));
         assert_eq!((w.role.as_str(), w.state.as_str(), w.status.as_str()), ("vm", "running", "Up 2 hours"));
-        assert_eq!(w.cpu, "12.5%");
-        assert_eq!(w.mem, "512MiB / 2GiB");
-        assert_eq!(w.mem_perc, "25.0%");
-        assert_eq!(w.net_io, "5MB / 1.2kB");
-        assert_eq!(w.disk, "1GiB / 4GiB");
-        assert!(w.pids.is_empty());
+        assert_eq!(w.cpu_percent, Some(12.5));
+        assert_eq!((w.memory_bytes, w.memory_limit_bytes), (Some(512 << 20), Some(2 << 30)));
+        assert_eq!((w.net_rx_bytes, w.net_tx_bytes), (Some(5_000_000), Some(1_200)), "vsock bytes");
+        assert_eq!((w.block_read_bytes, w.block_write_bytes), (Some(10), Some(20)));
+        assert_eq!((w.disk_allocated_bytes, w.disk_size_bytes), (Some(1 << 30), Some(4 << 30)));
+        assert_eq!(w.pids, None);
     }
 
     #[test]
@@ -315,13 +309,13 @@ mod tests {
             id: "sb-2".into(),
             name: "idle".into(),
             state: "stopped".into(),
-            disk_used_bytes: Some(1024),
+            disk_allocated_bytes: Some(1024),
             disk_size_bytes: Some(4096),
             ..SandboxMetrics::default()
         });
         assert_eq!(w.status, "stopped");
-        assert_eq!(w.disk, "1KiB / 4KiB");
-        assert!(w.cpu.is_empty() && w.mem.is_empty() && w.net_io.is_empty());
+        assert_eq!((w.disk_allocated_bytes, w.disk_size_bytes), (Some(1024), Some(4096)));
+        assert_eq!((w.cpu_percent, w.memory_bytes, w.net_rx_bytes), (None, None, None));
     }
 
     #[test]
