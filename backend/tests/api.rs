@@ -17,7 +17,10 @@ use openshell_webui::{
     audit::AuditLog,
     gateway::{Gateways, Registry},
     http::router,
-    local::gateway_log::LogSource,
+    local::{
+        gateway_log::LogSource,
+        metrics::{MetricsSource, SourceKind, Workload},
+    },
     proto::{
         api::{
             open_shell_server::{OpenShell, OpenShellServer},
@@ -168,6 +171,10 @@ async fn harness(read_only: bool) -> Harness {
 }
 
 async fn harness_with(read_only: bool, updates: Updates) -> Harness {
+    harness_full(read_only, updates, None).await
+}
+
+async fn harness_full(read_only: bool, updates: Updates, metrics: Option<Arc<dyn MetricsSource>>) -> Harness {
     let fake = FakeGateway::default();
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -190,7 +197,8 @@ async fn harness_with(read_only: bool, updates: Updates) -> Harness {
     let app = router(AppState::new(Inner {
         gateways: Gateways::new(Registry::new(dir.path()), Duration::from_secs(5)),
         audit: audit.clone(),
-        docker: None,
+        metrics_source: metrics.as_ref().map_or(SourceKind::Docker, |m| m.kind()),
+        metrics,
         gateway_logs: LogSource::Files(dir.path().join("logs")),
         read_only,
         csrf_token: CSRF.into(),
@@ -490,4 +498,60 @@ async fn about_does_not_offer_an_older_or_unreachable_release() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["latest_release"], Value::Null);
     assert_eq!(body["update_available"], false);
+}
+
+/// A metrics source with fixed rows, as any implementation would return them.
+struct FixedMetrics(Result<Vec<Workload>, String>);
+
+impl MetricsSource for FixedMetrics {
+    fn kind(&self) -> SourceKind {
+        SourceKind::Http
+    }
+
+    fn workloads(&self) -> futures::future::BoxFuture<'_, Result<Vec<Workload>, String>> {
+        Box::pin(async move { self.0.clone() })
+    }
+}
+
+fn workload(workspace: &str, sandbox: &str) -> Workload {
+    Workload {
+        id: format!("{workspace}-{sandbox}"),
+        name: sandbox.into(),
+        sandbox: sandbox.into(),
+        workspace: workspace.into(),
+        state: "running".into(),
+        role: "vm".into(),
+        cpu: "1.5%".into(),
+        ..Workload::default()
+    }
+}
+
+#[tokio::test]
+async fn workloads_come_from_the_source_filtered_for_the_caller() {
+    let rows = vec![workload("team", "a"), workload("team", "b"), workload("other", "a")];
+    let h = harness_full(false, Updates::new(None), Some(Arc::new(FixedMetrics(Ok(rows))))).await;
+
+    let (status, body) = send(&h.app, get("/api/local/workloads")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["source"], "http");
+    assert_eq!(body["workloads"].as_array().unwrap().len(), 3);
+    assert_eq!(body["workloads"][0]["cpu"], "1.5%");
+
+    let (_, body) = send(&h.app, get("/api/local/workloads?workspace=team&sandbox=a")).await;
+    let ids: Vec<_> = body["workloads"].as_array().unwrap().iter().map(|w| w["id"].clone()).collect();
+    assert_eq!(ids, [json!("team-a")]);
+}
+
+#[tokio::test]
+async fn workloads_report_why_the_source_is_unavailable() {
+    let h = harness(false).await;
+    let (status, body) = send(&h.app, get("/api/local/workloads")).await;
+    assert_eq!(status, StatusCode::SERVICE_UNAVAILABLE);
+    assert!(body.to_string().contains("docker CLI not available"), "{body}");
+
+    let failing = Arc::new(FixedMetrics(Err("metrics stream http://127.0.0.1:9620: connection refused".into())));
+    let h = harness_full(false, Updates::new(None), Some(failing)).await;
+    let (status, body) = send(&h.app, get("/api/local/workloads")).await;
+    assert_eq!(status, StatusCode::BAD_GATEWAY);
+    assert!(body.to_string().contains("connection refused"), "{body}");
 }

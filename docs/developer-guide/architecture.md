@@ -201,7 +201,7 @@ These come from the machine, not from a gateway (`backend/src/local/`):
 
 | Route | Source | Notes |
 |---|---|---|
-| `GET /api/local/containers` | `docker ps` and `docker stats` for containers labeled `openshell.ai/managed-by=openshell` (`local/docker.rs`) | 503 when the `docker` CLI is missing. Without `DOCKER_HOST`, uses the one in the registry's `gateway.env`. |
+| `GET /api/local/workloads?workspace=&sandbox=` | The configured `MetricsSource` (`local/metrics.rs`), filtered for the caller: `docker ps` and `docker stats` for containers labeled `openshell.ai/managed-by=openshell` (`local/docker.rs`), or a compute driver's server-sent event stream followed in the background (`local/http_metrics.rs`) | Answers `{source, workloads}`. 503 when the `docker` CLI is missing, 502 when the source fails or the stream has had no reading for 20 s. Without `DOCKER_HOST`, Docker uses the one in the registry's `gateway.env`. |
 | `GET /api/local/gateway-log` | Homebrew log files `openshell-gateway.{out,err}.log`, else `journalctl` for the `openshell-gateway` user unit (`local/gateway_log.rs`) | `--gateway-log-dir` overrides the location. |
 
 ## Audit log

@@ -259,7 +259,9 @@ last observed result for each.
 
 For a local gateway, the **Containers** card shows live CPU, memory, network I/O and PIDs from
 the local Docker engine for this sandbox. It needs the `docker` CLI on the machine that runs
-the WebUI.
+the WebUI. With a compute driver's metrics stream (`--metrics-source http`) the card is
+**VMs** and shows the sandbox's VM, with disk use in place of PIDs; see
+[Sandbox metrics](configuration.md#sandbox-metrics).
 
 ## Related
 

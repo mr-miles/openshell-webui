@@ -30,7 +30,7 @@ Stack: [axum](https://github.com/tokio-rs/axum) 0.8, [tonic](https://github.com/
 | `src/gateway/client.rs` | Channel per gateway: mTLS, OIDC, plaintext; unary and server-streaming calls |
 | `src/gateway/codec.rs` | `DynamicCodec` for `DynamicMessage` |
 | `src/gateway/mod.rs` | `Gateways`: connection pool, `call`, `call_json`, `list_all` |
-| `src/local/` | `docker.rs` container stats, `gateway_log.rs` local gateway log, `command.rs` CLI runner |
+| `src/local/` | `metrics.rs` the `MetricsSource` interface and `Workload` rows, `docker.rs` and `http_metrics.rs` its two implementations, `gateway_log.rs` local gateway log, `command.rs` CLI runner |
 | `src/http/mod.rs` | Router, layers, security headers, CSP |
 | `src/http/guard.rs` | Host, `Sec-Fetch-Site`, Origin and CSRF checks |
 | `src/http/reads.rs` | Read routes and their factories |
@@ -38,7 +38,7 @@ Stack: [axum](https://github.com/tokio-rs/axum) 0.8, [tonic](https://github.com/
 | `src/http/watch.rs` | SSE watch |
 | `src/http/terminal.rs` | WebSocket terminal |
 | `src/http/files.rs` | File browser routes |
-| `src/http/local.rs` | Local containers and gateway log routes |
+| `src/http/local.rs` | Local workloads (metrics) and gateway log routes |
 | `src/http/proto_json.rs` | `ProtoJson`, the redacting response type |
 | `src/http/assets.rs` | Embedded frontend and SPA fallback |
 
@@ -71,7 +71,7 @@ Verified against the `routes()` functions merged in `backend/src/http/mod.rs`. S
 | `POST /api/gw/{gw}/call/{method}` | `calls.rs` | An allowlisted method, proto JSON body. `?scope=platform` drops the workspace for provider profile methods |
 | `POST /api/convert/policy`, `POST /api/convert/profile` | `calls.rs` | CLI YAML, proto YAML or proto JSON to proto JSON |
 | `GET /api/audit?n=` | `calls.rs` | Last audit entries |
-| `GET /api/local/containers` | `local.rs` | Docker containers and stats |
+| `GET /api/local/workloads?workspace=&sandbox=` | `local.rs` | Sandbox workloads and their figures from the configured metrics source |
 | `GET /api/local/gateway-log?n=` | `local.rs` | Local gateway log lines |
 
 Anything else under `/api/` is a JSON 404 from `assets.rs`.

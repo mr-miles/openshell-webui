@@ -62,7 +62,9 @@ https://github.com/user-attachments/assets/e215ea68-baaa-417c-a36f-139969bdf507
 
 You need the **OpenShell CLI** with a registered gateway: the WebUI uses its gateway
 registry and credentials. Check that `openshell status` says `Connected`. **Docker** is
-optional and adds live container stats for local sandboxes.
+optional and adds live container stats for local sandboxes. Sandboxes that are not Docker
+containers, such as Firecracker VMs, can get theirs from the compute driver's metrics stream
+(`--metrics-source http`; see [Sandbox metrics](docs/user-guide/configuration.md#sandbox-metrics)).
 
 <details>
 <summary><b>Run it with Docker</b></summary>
@@ -173,7 +175,7 @@ From a source checkout, the same with `make run`, `make run ARGS=--read-only` an
 
 | Area | You can… |
 |---|---|
-| **Overview** | See every registered gateway and its health, sandbox counts, and live CPU / memory of local OpenShell containers |
+| **Overview** | See every registered gateway and its health, sandbox counts, and live CPU / memory of local OpenShell containers or sandbox VMs |
 | **Sandboxes** | Create (image or template, network rules, providers, resources, GPUs, labels, environment, services), start, stop, delete |
 | **Policy** | Read the effective policy including provider rules, add or remove rules, endpoints and binaries, edit the whole policy as YAML, change settings |
 | **Proposals** | Review rules drafted from denied traffic as a diff, edit them, then approve, reject, undo, approve all or clear |

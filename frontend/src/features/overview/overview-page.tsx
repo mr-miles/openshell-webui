@@ -10,14 +10,15 @@ import {
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 
-import { ContainersTable } from './containers-table'
 import { GatewaysTable } from './gateways-table'
+import { WorkloadsTable } from './workloads-table'
+import { useSourceWords } from './workloads'
 import {
-  useContainers,
   useProfiles,
   useProviders,
   useSandboxes,
   useServices,
+  useWorkloads,
   useWorkspaces,
 } from '@/api/queries'
 import { EmptyState } from '@/components/common/empty-state'
@@ -45,7 +46,9 @@ export default function OverviewPage() {
   const profiles = useProfiles(gw, ws)
   const services = useServices(gw, ws)
   const workspaces = useWorkspaces(gw)
-  const containers = useContainers(!!gateway?.local)
+  const workloads = useWorkloads({}, !!gateway?.local)
+  const words = useSourceWords(workloads.data?.source)
+  const workloadList = workloads.data?.workloads
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
 
@@ -108,13 +111,13 @@ export default function OverviewPage() {
           hint={allWorkspaces ? 'showing all' : `showing ${ws}`}
         />
         <StatCard
-          label="Containers"
+          label={words.plural}
           icon={ContainerIcon}
-          loading={!!gateway?.local && containers.isPending}
-          value={gateway?.local ? count(containers.data?.length, containers.isError) : '—'}
+          loading={!!gateway?.local && workloads.isPending}
+          value={gateway?.local ? count(workloadList?.length, workloads.isError) : '—'}
           hint={
             gateway?.local
-              ? `${(containers.data ?? []).filter((c) => c.state === 'running').length} running`
+              ? `${(workloadList ?? []).filter((w) => w.state === 'running').length} running`
               : 'local gateway only'
           }
         />
@@ -190,12 +193,8 @@ export default function OverviewPage() {
       </Section>
 
       {gateway?.local && (
-        <Section
-          title="Local containers"
-          description="OpenShell-managed containers on this machine's Docker engine."
-          flush
-        >
-          <ContainersTable />
+        <Section title={words.title} description={words.description} flush>
+          <WorkloadsTable />
         </Section>
       )}
 

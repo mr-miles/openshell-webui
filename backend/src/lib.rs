@@ -24,7 +24,7 @@ pub mod state;
 pub mod validate;
 pub mod workspace;
 
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use tokio::net::TcpListener;
 
@@ -33,7 +33,12 @@ use crate::{
     audit::AuditLog,
     config::Config,
     gateway::{Gateways, Registry},
-    local::{docker::Docker, gateway_log::LogSource},
+    local::{
+        docker::Docker,
+        gateway_log::LogSource,
+        http_metrics::HttpMetrics,
+        metrics::{MetricsSource, SourceKind},
+    },
     state::{AppState, Inner},
 };
 
@@ -45,15 +50,13 @@ pub async fn bind(config: &Config) -> anyhow::Result<(TcpListener, AppState)> {
     let listener = TcpListener::bind(config.addr).await?;
     let addr = listener.local_addr()?;
     let registry = Registry::from_env();
-    let docker = Docker::detect(registry.dir());
-    if docker.is_none() {
-        tracing::warn!("docker CLI not found; local container stats are disabled");
-    }
+    let metrics = metrics_source(config, &registry)?;
     let state = AppState::new(Inner {
         gateway_logs: LogSource::detect(config.gateway_log_dir.clone()).await,
         audit: AuditLog::new(config.audit_log.clone().unwrap_or_else(AuditLog::default_path)),
         gateways: Gateways::new(registry, config.timeout()),
-        docker,
+        metrics,
+        metrics_source: config.metrics_source,
         read_only: config.read_only,
         csrf_token: state::random_token(),
         allowed_hosts: state::allowed_hosts(addr, &config.allowed_host),
@@ -61,6 +64,25 @@ pub async fn bind(config: &Config) -> anyhow::Result<(TcpListener, AppState)> {
         updates: Updates::new((!config.no_update_check).then(|| about::LATEST_RELEASE_URL.to_owned())),
     });
     Ok((listener, state))
+}
+
+/// The configured metrics source, or `None` when Docker was chosen and its CLI
+/// is missing. Must run inside the Tokio runtime: the HTTP source starts a task.
+fn metrics_source(config: &Config, registry: &Registry) -> anyhow::Result<Option<Arc<dyn MetricsSource>>> {
+    config.check_metrics().map_err(anyhow::Error::msg)?;
+    Ok(match (config.metrics_source, config.metrics_url.clone()) {
+        (SourceKind::Http, Some(url)) => {
+            tracing::info!(%url, "sandbox metrics from a compute driver's metrics stream");
+            Some(Arc::new(HttpMetrics::start(url)))
+        }
+        _ => {
+            let docker = Docker::detect(registry.dir());
+            if docker.is_none() {
+                tracing::warn!("docker CLI not found; local container stats are disabled");
+            }
+            docker.map(|d| Arc::new(d) as Arc<dyn MetricsSource>)
+        }
+    })
 }
 
 /// Serves until Ctrl+C or SIGTERM.

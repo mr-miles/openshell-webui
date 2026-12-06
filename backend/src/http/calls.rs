@@ -26,7 +26,10 @@ use crate::{
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/api/session", get(session))
-        .route("/api/about", get(|State(s): State<AppState>| async move { Json(about::about(&s.updates).await) }))
+        .route(
+            "/api/about",
+            get(|State(s): State<AppState>| async move { Json(about::about(&s.updates, s.metrics_source).await) }),
+        )
         .route("/api/gw/{gw}/call/{method}", post(call))
         .route("/api/convert/policy", post(|body: String| async move { convert::policy(&body).map(ProtoJson) }))
         .route("/api/convert/profile", post(|body: String| async move { convert::profile(&body).map(ProtoJson) }))

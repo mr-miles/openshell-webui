@@ -1,7 +1,8 @@
 import { Link } from 'react-router'
 
-import { useContainers } from '@/api/queries'
-import type { Container } from '@/api/types'
+import type { WorkloadFilter } from '@/api/client'
+import { useWorkloads } from '@/api/queries'
+import type { Workload } from '@/api/types'
 import { columnsFor } from '@/components/common/columns'
 import { DataTable } from '@/components/common/data-table'
 import { QueryView } from '@/components/common/query-view'
@@ -9,18 +10,18 @@ import { StatusBadge } from '@/components/common/status-badge'
 import { TruncatedText } from '@/components/common/truncated-text'
 import { middleTruncate } from '@/lib/format'
 import { sandboxHref } from '@/lib/sandbox'
-import { workspaceOf } from './containers'
+import { useSourceWords, workspaceOf } from './workloads'
 
-const col = columnsFor<Container>()
+const col = columnsFor<Workload>()
 
-const columns = [
+const columns = (nameHeader: string, withDisk: boolean, withPids: boolean) => [
   col.accessor('name', {
-    header: 'Container',
+    header: nameHeader,
     cell: ({ row }) => (
       <TruncatedText
         value={row.original.name}
         display={middleTruncate(row.original.name, 28)}
-        what="container name"
+        what={`${nameHeader.toLowerCase()} name`}
       />
     ),
   }),
@@ -57,38 +58,58 @@ const columns = [
       </StatusBadge>
     ),
   }),
-  col.accessor((c) => parseFloat(c.cpu ?? '') || 0, {
+  col.accessor((w) => parseFloat(w.cpu ?? '') || 0, {
     id: 'cpu',
     header: 'CPU',
     cell: ({ row }) => <span className="tabular-nums">{row.original.cpu || '—'}</span>,
   }),
-  col.accessor((c) => parseFloat(c.memPerc ?? '') || 0, {
+  col.accessor((w) => parseFloat(w.memPerc ?? '') || 0, {
     id: 'mem',
     header: 'Memory',
     cell: ({ row }) => <span className="tabular-nums">{row.original.mem || '—'}</span>,
     meta: { className: 'hidden @xl/table:table-cell' },
   }),
   col.accessor('netIO', { header: 'Net I/O', meta: { className: 'hidden @3xl/table:table-cell' } }),
-  col.accessor('pids', { header: 'PIDs', meta: { className: 'hidden @3xl/table:table-cell' } }),
+  ...(withDisk
+    ? [
+        col.accessor('disk', {
+          header: 'Disk',
+          meta: { className: 'hidden @3xl/table:table-cell' },
+        }),
+      ]
+    : []),
+  ...(withPids
+    ? [
+        col.accessor('pids', {
+          header: 'PIDs',
+          meta: { className: 'hidden @3xl/table:table-cell' },
+        }),
+      ]
+    : []),
 ]
 
-/** OpenShell containers on the local Docker engine, optionally for one sandbox. */
-export function ContainersTable({ sandbox }: { sandbox?: string }) {
-  const query = useContainers(true)
+/**
+ * The local gateway's workloads (containers or VMs, depending on the metrics
+ * source), all of them or one workspace's or sandbox's.
+ */
+export function WorkloadsTable({ filter = {} }: { filter?: WorkloadFilter }) {
+  const query = useWorkloads(filter, true)
+  const words = useSourceWords(query.data?.source)
   return (
-    <QueryView query={query} errorTitle="Container stats are unavailable">
-      {(list) => {
-        const rows = sandbox ? list.filter((c) => c.sandbox === sandbox) : list
-        return (
-          <DataTable
-            data={rows}
-            columns={columns}
-            getRowId={(c) => c.id}
-            empty="No OpenShell containers."
-            initialSorting={[{ id: 'sandbox', desc: false }]}
-          />
-        )
-      }}
+    <QueryView query={query} errorTitle={`${words.column} stats are unavailable`}>
+      {({ workloads }) => (
+        <DataTable
+          data={workloads}
+          columns={columns(
+            words.column,
+            workloads.some((w) => w.disk),
+            workloads.some((w) => w.pids),
+          )}
+          getRowId={(w) => w.id}
+          empty={words.empty}
+          initialSorting={[{ id: 'sandbox', desc: false }]}
+        />
+      )}
     </QueryView>
   )
 }

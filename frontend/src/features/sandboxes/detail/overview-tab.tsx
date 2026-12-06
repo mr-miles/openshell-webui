@@ -10,7 +10,9 @@ import { Section } from '@/components/common/page'
 import { RelativeTime } from '@/components/common/relative-time'
 import { StatusBadge } from '@/components/common/status-badge'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
-import { ContainersTable } from '@/features/overview/containers-table'
+import { useWorkloads } from '@/api/queries'
+import { useSourceWords } from '@/features/overview/workloads'
+import { WorkloadsTable } from '@/features/overview/workloads-table'
 import type { EndpointStatus, Sandbox, SandboxCondition } from '@/gen/openshell'
 import { useScope } from '@/hooks/use-scope'
 import { enumLabel, formatDateTime } from '@/lib/format'
@@ -84,6 +86,10 @@ export function OverviewTab({ gw, sandbox }: { gw: string; sandbox: Sandbox }) {
   const admission = st.configuration_admission
   const grantFailure = st.last_token_grant_failure
   const labels = Object.entries(m.labels ?? {}).map(([k, v]) => `${k}=${v}`)
+  const ref = refOf(sandbox)
+  const workloadFilter = { workspace: ref.workspace, sandbox: ref.name }
+  const workloads = useWorkloads(workloadFilter, !!gateway?.local)
+  const words = useSourceWords(workloads.data?.source)
 
   return (
     <div className="space-y-6">
@@ -219,8 +225,8 @@ export function OverviewTab({ gw, sandbox }: { gw: string; sandbox: Sandbox }) {
       )}
 
       {gateway?.local && (
-        <Section title="Containers" description="Live stats from the local Docker engine." flush>
-          <ContainersTable sandbox={m.name} />
+        <Section title={words.plural} description={words.detail} flush>
+          <WorkloadsTable filter={workloadFilter} />
         </Section>
       )}
     </div>

@@ -36,7 +36,7 @@ cargo fmt
 | `convert.rs` | CLI-style policy and provider-profile YAML/JSON to proto |
 | `audit.rs` | Append-only JSON-lines log of every write |
 | `exec.rs`, `sandbox_fs.rs` | Non-interactive exec with chunked stdin, and the sandbox file browser on top of it |
-| `local/` | Local gateway logs (Homebrew files or systemd journal) and Docker container stats |
+| `local/` | Local gateway logs (Homebrew files or systemd journal) and sandbox metrics (Docker, or a compute driver's stream) |
 | `http/` | Routes, request guards, SSE watch, WebSocket terminal, embedded assets |
 
 Gateway calls go through reflection instead of hand-written wrappers. A read route is
@@ -58,7 +58,7 @@ file browser through `exec.rs`) uses the generated client.
 | `GET,DELETE /api/gw/{gw}/sandboxes/{name}/files`, `GET,PUT …/files/content`, `POST …/files/mkdir` | file browser |
 | `POST /api/gw/{gw}/call/{Method}` | allowlisted gateway method, proto JSON body |
 | `POST /api/convert/{policy,profile}` | CLI YAML to proto JSON |
-| `GET /api/audit`, `GET /api/local/{containers,gateway-log}` | audit log, local data |
+| `GET /api/audit`, `GET /api/local/{workloads,gateway-log}` | audit log, local data |
 
 Responses are proto JSON with proto field names. Errors are
 `{"error": "...", "code": "<gRPC code>"}` with a matching HTTP status.

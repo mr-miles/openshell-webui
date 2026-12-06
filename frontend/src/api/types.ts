@@ -16,6 +16,8 @@ export interface About {
   update_check: boolean
   latest_release?: { version: string; url: string } | null
   update_available: boolean
+  /** Where local sandbox metrics come from. Absent from older backends. */
+  metrics_source?: MetricsSource
 }
 
 /** A gateway registered in the OpenShell CLI. */
@@ -30,8 +32,11 @@ export interface Gateway {
   local: boolean
 }
 
-/** An OpenShell-managed container on the local Docker engine. */
-export interface Container {
+/** Where local sandbox metrics come from: the Docker engine, or a compute driver's metrics stream. */
+export type MetricsSource = 'docker' | 'http'
+
+/** One unit of compute behind a sandbox (a container, or a VM) with its live figures. */
+export interface Workload {
   id: string
   name: string
   image: string
@@ -46,6 +51,14 @@ export interface Container {
   memPerc?: string
   netIO?: string
   pids?: string
+  /** Disk used and its size, when the source knows them (VMs). */
+  disk?: string
+}
+
+/** The local gateway's workloads, from the configured metrics source. */
+export interface WorkloadList {
+  source: MetricsSource
+  workloads: Workload[]
 }
 
 export interface GatewayLogLine {

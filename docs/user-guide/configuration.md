@@ -18,6 +18,8 @@ Each flag can also be set with its environment variable. A flag on the command l
 | `--allowed-host <host>` | `OPENSHELL_UI_ALLOWED_HOSTS` | none | Extra `Host` header values to accept, for a reverse proxy. Repeat the flag or separate values with commas. |
 | `--timeout-secs <n>` | `OPENSHELL_UI_TIMEOUT` | `20` | Timeout for one gateway call, in seconds |
 | `--no-update-check` | `OPENSHELL_UI_NO_UPDATE_CHECK` | off | Never ask GitHub for the latest release |
+| `--metrics-source <docker\|http>` | `OPENSHELL_UI_METRICS_SOURCE` | `docker` | Where the local gateway's sandbox metrics come from (see [Sandbox metrics](#sandbox-metrics)) |
+| `--metrics-url <url>` | `OPENSHELL_UI_METRICS_URL` | none | The compute driver's metrics stream, for `--metrics-source http`. Required with it, refused without it. |
 | `--help`, `--version` | none | | Print help or the version |
 
 The on/off variables accept `true`/`false`, `1`/`0`, `yes`/`no` and `on`/`off`, for example
@@ -92,12 +94,40 @@ To know that, the backend asks GitHub's API for the latest release. It asks at m
 every six hours, or 30 minutes after a failed check. The request carries no gateway data.
 Turn it off with `--no-update-check`.
 
-## Docker engine
+## Sandbox metrics
 
-The **Overview** page shows live CPU and memory of local OpenShell containers. For that, the
-WebUI runs the `docker` CLI. If `DOCKER_HOST` is unset, it uses the `DOCKER_HOST=` line from
-`~/.config/openshell/gateway.env`, so it talks to the same engine as the gateway. Without a
-`docker` CLI, container stats are off; everything else works.
+For a local gateway, the **Overview** page and each sandbox's **Overview** tab show live CPU,
+memory and network figures of the sandboxes' workloads. They come from exactly one source,
+chosen with `--metrics-source`:
+
+- `docker` (the default): the containers of the local Docker engine. See [Docker
+  engine](#docker-engine).
+- `http`: a compute driver's metrics stream, for drivers that do not run sandboxes as Docker
+  containers. The Firecracker driver serves one. See [Compute driver
+  stream](#compute-driver-stream).
+
+### Docker engine
+
+The WebUI runs the `docker` CLI for OpenShell's containers. If `DOCKER_HOST` is unset, it uses
+the `DOCKER_HOST=` line from `~/.config/openshell/gateway.env`, so it talks to the same engine
+as the gateway. Without a `docker` CLI, container stats are off; everything else works.
+
+### Compute driver stream
+
+With `--metrics-source http`, the WebUI follows the server-sent event stream at
+`--metrics-url`, which lists every sandbox the driver knows about with its figures. For the
+[OpenShell Firecracker driver](https://github.com/mr-miles/openshell-firecracker), enable the
+stream in the driver's environment (`OPENSHELL_VM_FIRECRACKER_METRICS_BIND=127.0.0.1:9620`),
+then start the WebUI with:
+
+```shell
+openshell-webui --metrics-source http \
+  --metrics-url http://127.0.0.1:9620/v1/sandboxes/metrics
+```
+
+The WebUI keeps one connection to the stream however many pages are open, and reopens it when
+it drops. The tables then show one row per sandbox VM, with CPU, memory, network I/O and disk.
+If no reading has arrived for 20 seconds, they show why instead of old figures.
 
 ## Behind a reverse proxy
 

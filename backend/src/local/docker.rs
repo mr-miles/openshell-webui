@@ -2,34 +2,15 @@
 
 use std::{collections::HashMap, path::Path};
 
-use serde::{Deserialize, Serialize};
+use futures::future::BoxFuture;
+use serde::Deserialize;
 
-use super::command;
+use super::{
+    command,
+    metrics::{MetricsSource, SourceKind, Workload},
+};
 
 const MANAGED_FILTER: &str = "label=openshell.ai/managed-by=openshell";
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-pub struct Container {
-    pub id: String,
-    pub name: String,
-    pub image: String,
-    pub state: String,
-    pub status: String,
-    pub sandbox: String,
-    /// The sandbox's workspace (`openshell.ai/sandbox-namespace` label).
-    pub workspace: String,
-    pub role: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub cpu: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub mem: String,
-    #[serde(rename = "memPerc", skip_serializing_if = "String::is_empty")]
-    pub mem_perc: String,
-    #[serde(rename = "netIO", skip_serializing_if = "String::is_empty")]
-    pub net_io: String,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub pids: String,
-}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "PascalCase")]
@@ -88,7 +69,7 @@ impl Docker {
     }
 
     /// Lists managed containers and adds stats for the running ones.
-    pub async fn containers(&self) -> Result<Vec<Container>, String> {
+    pub async fn containers(&self) -> Result<Vec<Workload>, String> {
         let ps = self.run(&["ps", "-a", "--filter", MANAGED_FILTER, "--format", "{{json .}}"]).await?;
         let mut list = parse_ps(&ps);
         let running: Vec<&str> = list.iter().filter(|c| c.state == "running").map(|c| c.id.as_str()).collect();
@@ -103,6 +84,16 @@ impl Docker {
     }
 }
 
+impl MetricsSource for Docker {
+    fn kind(&self) -> SourceKind {
+        SourceKind::Docker
+    }
+
+    fn workloads(&self) -> BoxFuture<'_, Result<Vec<Workload>, String>> {
+        Box::pin(self.containers())
+    }
+}
+
 fn docker_host(env_file: &str) -> Option<String> {
     env_file
         .lines()
@@ -111,12 +102,12 @@ fn docker_host(env_file: &str) -> Option<String> {
         .filter(|v| !v.is_empty())
 }
 
-fn parse_ps(out: &str) -> Vec<Container> {
+fn parse_ps(out: &str) -> Vec<Workload> {
     out.lines()
         .filter_map(|l| serde_json::from_str::<PsLine>(l).ok())
         .map(|p| {
             let labels = parse_labels(&p.labels);
-            Container {
+            Workload {
                 sandbox: labels.get("openshell.ai/sandbox-name").cloned().unwrap_or_default(),
                 workspace: labels.get("openshell.ai/sandbox-namespace").cloned().unwrap_or_default(),
                 role: labels.get("openshell.ai/isolation-role").cloned().unwrap_or_default(),
@@ -125,13 +116,13 @@ fn parse_ps(out: &str) -> Vec<Container> {
                 image: p.image,
                 state: p.state,
                 status: p.status,
-                ..Container::default()
+                ..Workload::default()
             }
         })
         .collect()
 }
 
-fn apply_stats(list: &mut [Container], out: &str) {
+fn apply_stats(list: &mut [Workload], out: &str) {
     let stats: HashMap<String, StatsLine> =
         out.lines().filter_map(|l| serde_json::from_str::<StatsLine>(l).ok()).map(|s| (s.id.clone(), s)).collect();
     for c in list.iter_mut() {

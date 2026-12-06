@@ -132,7 +132,7 @@ Start with `ARGS=--read-only` when you point a dev build at a shared or real gat
 | `missing or invalid CSRF token` | The backend restarted with a new token. The client refetches it and retries once (`frontend/src/api/client.ts`); reload if it persists. |
 | `gateway unreachable` (503) | The gateway is down. Run `openshell status`, or `make gateway-up`. |
 | OIDC `Unauthenticated` errors | The token in `oidc_token.json` expired. Run any `openshell` command for that gateway, or `openshell gateway login <name>`. |
-| No container stats on the Overview (`/api/local/containers` returns 503) | The `docker` CLI is not on `PATH`. Install Docker or ignore it; the rest of the UI works. |
+| No container stats on the Overview (`/api/local/workloads` returns 503) | The `docker` CLI is not on `PATH`. Install Docker, use `--metrics-source http` with a driver stream, or ignore it; the rest of the UI works. |
 | `bun run gen:types` fails | Install `protoc`, and run `bun install` so `ts-proto` is in `node_modules`. |
 
 ## Related

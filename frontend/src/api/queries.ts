@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery, type UseQueryOptions } from '@tanstack/react-query'
 
-import { api } from './client'
+import { api, type WorkloadFilter } from './client'
 import type { RpcMethod, RpcRequest, RpcResponse } from './rpc'
 import { ALL_WORKSPACES } from './types'
 import { usePreferences } from '@/lib/preferences'
@@ -171,8 +171,11 @@ export const useTemplates = (gw: string, ws: string) =>
 
 // ---------- local machine and WebUI ----------
 
-export const useContainers = (enabled: boolean) =>
-  useLiveQuery(qk.local('containers'), api.containers, { enabled, retry: false })
+export const useWorkloads = (filter: WorkloadFilter, enabled: boolean) =>
+  useLiveQuery(qk.local('workloads', filter), () => api.workloads(filter), {
+    enabled,
+    retry: false,
+  })
 export const useGatewayLog = (n: number, enabled: boolean) =>
   useLiveQuery(qk.local('gateway-log', { n }), () => api.gatewayLog(n), { enabled })
 export const useAuditLog = (n: number) => useLiveQuery(qk.audit(n), () => api.audit(n))

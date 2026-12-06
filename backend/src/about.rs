@@ -6,7 +6,7 @@ use std::{cmp::Ordering, time::Duration};
 use serde::{Deserialize, Serialize};
 use tokio::{sync::Mutex, time::Instant};
 
-use crate::local::command;
+use crate::local::{command, metrics::SourceKind};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const REPOSITORY: &str = "https://github.com/shaharia-lab/openshell-webui";
@@ -36,6 +36,8 @@ pub struct About {
     /// The newest published release; absent when the check is off or failed.
     pub latest_release: Option<Release>,
     pub update_available: bool,
+    /// Where the local gateway's sandbox metrics come from (`--metrics-source`).
+    pub metrics_source: SourceKind,
 }
 
 /// Looks up the latest release, at most once per TTL. `None` disables the
@@ -93,7 +95,7 @@ impl Updates {
     }
 }
 
-pub async fn about(updates: &Updates) -> About {
+pub async fn about(updates: &Updates, metrics_source: SourceKind) -> About {
     let (cli, latest) = tokio::join!(openshell_cli_version(), updates.latest());
     let update_available = latest.as_ref().is_some_and(|r| newer(&r.version, VERSION));
     About {
@@ -103,6 +105,7 @@ pub async fn about(updates: &Updates) -> About {
         update_check: updates.enabled(),
         latest_release: latest,
         update_available,
+        metrics_source,
     }
 }
 
