@@ -16,6 +16,8 @@ export interface About {
   update_check: boolean
   latest_release?: { version: string; url: string } | null
   update_available: boolean
+  /** Where local sandbox metrics come from. Absent from older backends. */
+  metrics_source?: MetricsSource
 }
 
 /** A gateway registered in the OpenShell CLI. */
@@ -30,8 +32,11 @@ export interface Gateway {
   local: boolean
 }
 
-/** An OpenShell-managed container on the local Docker engine. */
-export interface Container {
+/** Where local sandbox metrics come from: the Docker engine, or a compute driver's metrics stream. */
+export type MetricsSource = 'docker' | 'http'
+
+/** One unit of compute behind a sandbox (a container, or a VM) with its live figures. */
+export interface Workload {
   id: string
   name: string
   image: string
@@ -41,11 +46,25 @@ export interface Container {
   /** Workspace of the sandbox (label openshell.ai/sandbox-namespace); empty on older backends. */
   workspace?: string
   role: string
-  cpu?: string
-  mem?: string
-  memPerc?: string
-  netIO?: string
-  pids?: string
+  /** Percent of one host core. */
+  cpuPercent?: number
+  memoryBytes?: number
+  memoryLimitBytes?: number
+  /** Received and sent: a container's network, or a VM's vsock traffic with the host. */
+  netRxBytes?: number
+  netTxBytes?: number
+  blockReadBytes?: number
+  blockWriteBytes?: number
+  pids?: number
+  /** Host space allocated to the disk (VMs), not how full the guest's disk is. */
+  diskAllocatedBytes?: number
+  diskSizeBytes?: number
+}
+
+/** The local gateway's workloads, from the configured metrics source. */
+export interface WorkloadList {
+  source: MetricsSource
+  workloads: Workload[]
 }
 
 export interface GatewayLogLine {

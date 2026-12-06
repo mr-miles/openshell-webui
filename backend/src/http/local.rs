@@ -1,5 +1,5 @@
-//! Endpoints for data from this machine: Docker containers and the local
-//! gateway's logs.
+//! Endpoints for data from this machine: the local gateway's sandbox metrics
+//! and its logs.
 
 use axum::{
     Json, Router,
@@ -7,24 +7,33 @@ use axum::{
     http::StatusCode,
     routing::get,
 };
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::{
     error::{ApiError, ApiResult},
-    local::docker::Container,
+    local::metrics::{Filter, SourceKind, Workload},
     state::AppState,
     validate,
 };
 
 pub fn routes() -> Router<AppState> {
-    Router::new().route("/api/local/containers", get(containers)).route("/api/local/gateway-log", get(gateway_log))
+    Router::new().route("/api/local/workloads", get(workloads)).route("/api/local/gateway-log", get(gateway_log))
 }
 
-async fn containers(State(s): State<AppState>) -> ApiResult<Json<Vec<Container>>> {
-    let docker =
-        s.docker.as_ref().ok_or_else(|| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "docker CLI not available"))?;
-    docker.containers().await.map(Json).map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, e))
+#[derive(Serialize)]
+struct Workloads {
+    source: SourceKind,
+    workloads: Vec<Workload>,
+}
+
+/// Every workload of the configured metrics source, narrowed by `?workspace=`
+/// and `?sandbox=` to what the caller shows.
+async fn workloads(State(s): State<AppState>, Query(filter): Query<Filter>) -> ApiResult<Json<Workloads>> {
+    let source =
+        s.metrics.as_ref().ok_or_else(|| ApiError::new(StatusCode::SERVICE_UNAVAILABLE, "docker CLI not available"))?;
+    let all = source.workloads().await.map_err(|e| ApiError::new(StatusCode::BAD_GATEWAY, e))?;
+    Ok(Json(Workloads { source: source.kind(), workloads: filter.apply(all) }))
 }
 
 #[derive(Deserialize)]

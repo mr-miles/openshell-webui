@@ -1,10 +1,24 @@
 import { ApiError } from './errors'
 import type { RpcMethod, RpcRequest, RpcResponse } from './rpc'
-import type { About, AuditLog, Container, FileListing, Gateway, GatewayLog, Session } from './types'
+import type {
+  About,
+  AuditLog,
+  FileListing,
+  Gateway,
+  GatewayLog,
+  Session,
+  WorkloadList,
+} from './types'
 import type { SandboxPolicy } from '@/gen/sandbox'
 import type { ProviderProfile } from '@/gen/openshell'
 
 type Params = Record<string, string | number | boolean | undefined | null>
+
+/** Narrows local workloads to one workspace's and/or one sandbox's. */
+export interface WorkloadFilter {
+  workspace?: string
+  sandbox?: string
+}
 
 function query(params: Params = {}): string {
   const qs = new URLSearchParams()
@@ -107,7 +121,9 @@ export const api = {
   convertPolicy: (text: string) => post<SandboxPolicy>('/api/convert/policy', text),
   convertProfile: (text: string) => post<ProviderProfile>('/api/convert/profile', text),
 
-  containers: () => request<Container[]>('/api/local/containers'),
+  /** Local sandbox workloads, optionally only one workspace's or one sandbox's. */
+  workloads: (filter: WorkloadFilter = {}) =>
+    request<WorkloadList>(`/api/local/workloads${query({ ...filter })}`),
   gatewayLog: (n: number) => request<GatewayLog>(`/api/local/gateway-log${query({ n })}`),
   audit: (n: number) => request<AuditLog>(`/api/audit${query({ n })}`),
 

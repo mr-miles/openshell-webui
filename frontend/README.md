@@ -35,7 +35,7 @@ writes and WebSocket upgrades only when `Origin` matches its own host, so the pr
         rpc.ts        typed map of the gateway methods the backend allowlists
         queries.ts    TanStack Query hooks and query keys (everything for a gateway under ['gw', name])
         mutations.ts  useRpc(): a write that toasts and refreshes that gateway's queries
-        types.ts      shapes of the WebUI's own endpoints (gateways, containers, audit, files)
+        types.ts      shapes of the WebUI's own endpoints (gateways, workloads, audit, files)
       app/          providers, routes, query client, route error and 404 pages
       components/
         ui/           shadcn/ui components (generated; compose rather than edit)

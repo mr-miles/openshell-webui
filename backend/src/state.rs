@@ -6,13 +6,20 @@ use crate::{
     about::Updates,
     audit::AuditLog,
     gateway::Gateways,
-    local::{docker::Docker, gateway_log::LogSource},
+    local::{
+        gateway_log::LogSource,
+        metrics::{MetricsSource, SourceKind},
+    },
 };
 
 pub struct Inner {
     pub gateways: Gateways,
     pub audit: AuditLog,
-    pub docker: Option<Docker>,
+    /// The local gateway's sandbox metrics; `None` when the configured source is
+    /// unavailable (no `docker` CLI).
+    pub metrics: Option<Arc<dyn MetricsSource>>,
+    /// The configured metrics source, whether or not it is available.
+    pub metrics_source: SourceKind,
     pub gateway_logs: LogSource,
     pub read_only: bool,
     /// Per-start token every state-changing request must carry.

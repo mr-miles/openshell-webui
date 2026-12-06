@@ -260,6 +260,19 @@ If the error is from Docker itself, for example `Cannot connect to the Docker da
 WebUI uses `DOCKER_HOST`, or the one in `~/.config/openshell/gateway.env`. Check that it points
 to the engine the gateway uses.
 
+### VM stats are unavailable: metrics stream
+
+**Symptom:** with `--metrics-source http`, the **Overview** page shows **VM stats are
+unavailable** with `no reading from the metrics stream ... yet` or `metrics stream ...: <error>`.
+
+**Cause:** the WebUI has had no reading from `--metrics-url` for 20 seconds. Usually the
+compute driver's stream is off, on another address, or the driver is not running.
+
+**Fix:** check that the driver serves the stream, for the Firecracker driver with
+`curl -N http://127.0.0.1:9620/v1/sandboxes/metrics` (the address in its
+`OPENSHELL_VM_FIRECRACKER_METRICS_BIND`), and that `--metrics-url` names the same address and
+path. The WebUI reconnects by itself once the stream is back.
+
 ### The gateway log is empty or unavailable
 
 **Symptom:** **Gateway** > **Service log** shows **Remote gateway**, **No log lines.**, or
